@@ -73,7 +73,17 @@ for i = 0 to 2
 ### Cấu Trúc File
 
 1. Mở đầu bằng `//@version=6` (dùng v5 nếu có lý do cụ thể)
-2. Chú thích mô tả script bằng tiếng Việt ở đầu file
+2. Chú thích mô tả script bằng tiếng Việt ở đầu file. **Bắt buộc** với mọi indicator, strategy, library (không áp dụng cho `hist/` và `temp/`), theo đúng thứ tự:
+   ```pinescript
+   // ─── Tên Script — mô tả ngắn ───
+   // Tác giả: Đặng Dũng - Anthony
+   // Ngày tạo: YYYY-MM-DD
+   // Ngày cập nhật: YYYY-MM-DD
+   // Phiên bản: X.Y
+   // Mô tả: ...
+   ```
+   - `Ngày cập nhật` đổi sang ngày hiện tại mỗi khi sửa code trong file. Khi tạo mới, `Ngày cập nhật` = `Ngày tạo`.
+   - Khi sửa một file còn ghi tác giả cũ (ví dụ `TV Pine`) hoặc chưa có dòng `Ngày cập nhật`, sửa luôn header theo mẫu trên trong cùng lần làm việc đó.
 3. Import thư viện (nếu có)
 4. Khai báo `indicator()` hoặc `strategy()` với đầy đủ tham số
 5. Inputs — nhóm theo chức năng (group)
@@ -183,7 +193,8 @@ export f_ema(src, len) =>
 
 ## Quản Lý Phiên Bản (Version)
 
-- **Tăng version** trong header file (`// Phiên bản: X.Y`) mỗi khi có thay đổi code.
+- **Quy tắc đánh số khi đang phát triển một bản** (áp dụng từ 2026-11-26): mỗi lần sửa đổi trong quá trình làm một version mới tăng patch: `2.1.1`, `2.1.2`, `2.1.3`... Khi hoàn thành cả đợt sửa, publish thành version minor `2.1`. Header file (`// Phiên bản: X.Y[.Z]`) luôn ghi đúng số hiện tại.
+- **Backup khi tăng patch**: Backup bản chưa sửa của đợt đó (một lần duy nhất ở lần sửa đầu tiên, ví dụ `indicators/hist/smc_market_structure_v2.0.pine`), không backup lại ở mỗi patch.
 - **Backup ver cũ**: Trước khi tăng version, lưu bản hiện tại (trước khi sửa) vào `indicators/hist/<tên_file>_vX.Y.pine`.
 - Dùng `git show <commit>:indicators/<file>.pine > indicators/hist/<file>_vX.Y.pine` để trích xuất nếu file đã có trong git history. Nếu file chưa từng commit (untracked, chưa có version cũ trong git), lưu trực tiếp nội dung trước khi sửa ra `indicators/hist/<tên_file>_vX.Y.pine` (ví dụ v1.0 cho lần sửa đổi đầu tiên).
 - **⚠️ BẮT BUỘC trước khi `git push`**: Nếu có sửa đổi code trong file `.pine` (bug fix, cải tiến, refactor...) ở lần làm việc đó, phải backup bản trước khi sửa vào `indicators/hist/` VÀ tăng version trong header **trước khi commit/push**. Không push code đã sửa mà chưa backup bản cũ — đây là bước không được bỏ qua dù user không nhắc lại.

@@ -1,19 +1,19 @@
 //@version=6
 // ─── SMC Market Structure Indicator — Phân tích cấu trúc thị trường theo Smart Money Concepts ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-06-18
-// Phiên bản: 2.0
+// Ngày cập nhật: 2026-11-29
+// Phiên bản: 2.1
 // Mô tả: Phát hiện cấu trúc xu hướng (HH/HL, LL/LH), Break of Structure (BoS),
 //        Change of Character (CHoCH), Fair Value Gaps (FVG), Opening Gaps (OG),
-//        Volume Imbalance (VI), Order Blocks (OB), Dashboard thống kê đầy đủ.
+//        Volume Imbalance (VI), Order Blocks (OB), Dashboard cấu trúc SMC.
 // Credits: Imbalance Detector logic adapted from LuxAlgo (CC BY-NC-SA 4.0)
-// Thay đổi v2.0: Viết lại dùng library smc_core — thay state machine, UDT OrderBlock,
-//        imbalance_detection/bull_filled/bear_filled/get_imb_text_size, get_line_style,
-//        get_dashboard_pos viết tay riêng bằng hàm export của smc_core (đồng bộ với
-//        smc_market_structure_mtf.pine v2.0 và smc_strategy.pine). Toàn bộ phần vẽ
-//        (plot/box/label/table) vẫn giữ nguyên tại indicator — library chỉ chứa phần pure.
-//        Giữ nguyên cơ chế cache tăng dần (tp_scanned) cho Temp Pivot — không dùng cách quét
-//        lại toàn range mỗi bar như MTF, để tránh tốn hiệu năng trên range dài.
+// Thay đổi v2.1: Lọc OB theo chặng swing (L→H giữ OB discount, H→L giữ OB premium, luxOB và OB
+//        đang hình thành luôn hiện), nhãn luxOB. Nhãn HLw/LHw khi pullback chưa đạt ngưỡng.
+//        Tắt FVG/OG/VI không còn làm mất OB. Giới hạn số box FVG/OG/VI, tuỳ chọn ẩn gap đã lấp.
+//        Alert BoS, alert CHoCH theo nến đóng. Dashboard: CHƯA XÁC ĐỊNH khi trend = 0, nhãn
+//        Premium/Discount. Bỏ dashboard Tần Suất / Đã Lấp. Rút gọn xử lý OB.
+//        Chi tiết: docs/smc-market-structure.md mục Changelog v2.1.
 indicator(
     title="SMC Market Structure Indicator",
     shorttitle="SMC_STRUCTURE",
@@ -67,6 +67,12 @@ show_struct_labels = input.bool(true, "Hiển Thị",                  group="La
 bullColor = input.color(color.blue,  "Màu Label Bull (HH/HL)",     group="Label Cấu Trúc")
 bearColor = input.color(color.red,   "Màu Label Bear (LL/LH)",     group="Label Cấu Trúc")
 show_temp_pivot = input.bool(true, "Hiển Thị Pivot Tạm (HL?/LH?)", group="Label Cấu Trúc")
+show_weak_swing = input.bool(true, "Đánh Dấu HLw/LHw (Pullback Nông)", group="Label Cấu Trúc",
+    tooltip="Uptrend HL1→HH1→HL2→HH2: nếu râu HL2 chưa xuống tới ngưỡng pullback của chặng HL1–HH1 thì HL2 ghi là HLw. Downtrend tương tự với LH2 ghi là LHw. Không xét cặp seed đầu tiên và cặp đầu tiên sau CHoCH.")
+pb_thr          = input.float(50, "Ngưỡng Pullback (%)", minval=1, maxval=99, step=1, group="Label Cấu Trúc",
+    tooltip="Độ sâu pullback tối thiểu tính từ đỉnh/đáy của chặng trước. 50 = phải chạm vùng discount (uptrend) hoặc premium (downtrend).")
+weak_transp     = input.int(50, "Độ Trong Suốt Label HLw/LHw", minval=0, maxval=100, group="Label Cấu Trúc",
+    tooltip="0 = đậm như label thường, 100 = trong suốt hoàn toàn. Áp dụng cho nền và chữ của label HLw/LHw.")
 
 // ─── Dashboard ───
 show_dashboard = input.bool(true, "Hiển Thị",                      group="Dashboard")
@@ -97,13 +103,10 @@ imb_usewidth      = input.bool(false, "Lọc Theo Độ Rộng Tối Thiểu",  
 imb_gapwidth      = input.float(0, "Độ Rộng Tối Thiểu",              group="Bộ Lọc Imbalance")
 imb_width_method  = input.string("Points", "Đơn Vị",
     options=["Points", "%", "ATR"],                                   group="Bộ Lọc Imbalance")
-
-// ─── Dashboard Imbalance ───
-show_imb_dashboard   = input.bool(false, "Hiển Thị Dashboard",       group="Dashboard Imbalance")
-imb_dashboard_pos    = input.string("Bottom Right", "Vị Trí",
-    options=["Top Right", "Bottom Right", "Bottom Left"],            group="Dashboard Imbalance")
-imb_text_size        = input.string("Tiny", "Kích Thước Chữ",
-    options=["Tiny", "Small", "Normal"],                              group="Dashboard Imbalance")
+imb_max_boxes     = input.int(100, "Số Box Tối Đa Mỗi Loại (FVG/OG/VI)", minval=10, maxval=130, group="Bộ Lọc Imbalance",
+    tooltip="Giới hạn số box của mỗi loại imbalance. Vượt giới hạn thì xoá box cũ nhất. Giữ tổng box (3 loại imbalance + OB) dưới 500 để TradingView không tự xoá box OB.")
+hide_mit_imb      = input.bool(false, "Ẩn FVG/OG/VI Đã Lấp", group="Bộ Lọc Imbalance",
+    tooltip="Xoá box FVG/OG/VI khi giá đã lấp hết gap: Bullish lấp khi low xuống dưới đáy gap, Bearish lấp khi high lên trên đỉnh gap. Không ảnh hưởng OB.")
 
 // ─── Order Blocks (OB) ───
 show_ob          = input.bool(true, "Hiển Thị OB",                  group="OB")
@@ -119,7 +122,13 @@ ob_mit_transparency = input.int(85, "Độ Trong Suốt OB Mitigated", minval=0,
 ob_style_mit        = input.string("Solid", "Kiểu Viền OB Mitigated",
     options=["Solid", "Dashed", "Dotted", "None"],                           group="Định Dạng OB")
 show_last_ob     = input.bool(true, "Hiển Thị OB Vừa Mitigated",     group="OB")
+ob_text_color    = input.color(color.white, "Màu Chữ Nhãn luxOB",   group="Định Dạng OB")
 
+// ─── Lọc OB theo chặng swing ───
+// Chặng = đoạn giữa 2 điểm swing liên tiếp đã xác nhận. L → H (tăng): chỉ hiện OB ở discount (< 50%).
+// H → L (giảm): chỉ hiện OB ở premium (> 50%). luxOB và OB đang hình thành (sau điểm swing cuối) luôn hiện.
+filter_seg_ob    = input.bool(false, "Chỉ Hiển Thị OB Đúng Vùng Của Chặng Swing", group="Lọc OB Theo Chặng",
+    tooltip="Tắt: hiện tất cả OB. Bật: chặng L→H chỉ hiện OB có điểm giữa dưới 50% chặng (discount), chặng H→L chỉ hiện OB có điểm giữa trên 50% chặng (premium). luxOB và OB sau điểm swing cuối cùng luôn hiện.")
 
 // ─── Kiểu viền OB, resolve từ input (dùng hàm export của smc_core) ───
 ob_line_style_active = smc.f_get_line_style(ob_style_active)
@@ -132,12 +141,6 @@ ob_line_style_mit    = smc.f_get_line_style(ob_style_mit)
 // State machine cấu trúc HH/HL/LL/LH + BoS/CHoCH — quản lý qua UDT SwingState của smc_core.
 var smc.SwingState st = smc.f_init_state()
 
-// ─── Biến alert cho CHoCH ───
-var bool choch_bull_triggered = false
-var bool choch_bear_triggered = false
-var float choch_bear_lvl = na   // mức HL vừa bị phá, chờ nến đóng xác nhận
-var float choch_bull_lvl = na   // mức LH vừa bị phá, chờ nến đóng xác nhận
-
 // Cực trị tạm của lần săn hiện tại, cập nhật dần thay vì quét lại
 var int   tp_scanned = na       // bar cuối đã gộp vào cực trị tạm
 var float tp_price   = na       // đáy thấp nhất (săn HH) hoặc đỉnh cao nhất (săn LL)
@@ -146,6 +149,10 @@ var int   tp_bar     = na       // bar của cực trị tạm
 // ─── Temp Pivot Label ───
 var label temp_pivot_label = na
 
+// Cặp HL–HH (hoặc LH–LL) hiện tại có phải cặp thật đã xác nhận không.
+// false với cặp seed; đặt true sau mỗi lần HH/LL được xác nhận. Dùng để bỏ qua HLw/LHw khi chưa có chặng trước hợp lệ.
+var bool pair_real = false
+
 // Quản lý phiên
 is_new_session      = timeframe.isminutes and session.isfirstbar_regular
 
@@ -153,28 +160,135 @@ is_new_session      = timeframe.isminutes and session.isfirstbar_regular
 // ║        ORDER BLOCK (OB) STATE            ║
 // ╚══════════════════════════════════════════╝
 
-// ─── OB Pool & Counters (UDT OrderBlock export từ smc_core) ───
+// ─── OB Pool (UDT OrderBlock export từ smc_core) ───
 var array<smc.OrderBlock> ob_list           = array.new<smc.OrderBlock>()
 var array<box>            ob_boxes          = array.new_box(0)
-var int                   ob_bull_count      = 0
-var int                   ob_bear_count      = 0
-var int                   ob_bull_mitigated  = 0
-var int                   ob_bear_mitigated  = 0
 
-// ─── Thêm OB mới vào pool và vẽ box ───
+// Cờ luxOB của từng OB (cùng chỉ số, cùng FIFO với ob_list): OB Buy từ nến giảm, OB Sell từ nến tăng
+var array<bool>           ob_lux             = array.new<bool>()
+
+// ─── Pool box imbalance theo từng loại (giới hạn bởi imb_max_boxes) ───
+// Mỗi loại có 4 mảng cùng chỉ số: box, midline (chỉ FVG có, OG/VI lưu na),
+// chiều (true = bullish) và mức lấp (bullish: lấp khi low < mức, bearish: lấp khi high > mức).
+var array<box>            fvg_boxes          = array.new<box>()
+var array<line>           fvg_lines          = array.new<line>()
+var array<bool>           fvg_dir            = array.new<bool>()
+var array<float>          fvg_lvl            = array.new<float>()
+var array<box>            og_boxes           = array.new<box>()
+var array<line>           og_lines           = array.new<line>()
+var array<bool>           og_dir             = array.new<bool>()
+var array<float>          og_lvl             = array.new<float>()
+var array<box>            vi_boxes           = array.new<box>()
+var array<line>           vi_lines           = array.new<line>()
+var array<bool>           vi_dir             = array.new<bool>()
+var array<float>          vi_lvl             = array.new<float>()
+
+// ─── Thêm box imbalance (+ midline nếu có) vào pool, xoá cái cũ nhất khi vượt giới hạn ───
+add_imb_drawing(array<box> pb, array<line> pl, array<bool> pd, array<float> pv, box b, line l, bool is_bull, float fill_lvl) =>
+    array.push(pb, b)
+    array.push(pl, l)
+    array.push(pd, is_bull)
+    array.push(pv, fill_lvl)
+    if array.size(pb) > imb_max_boxes
+        box.delete(array.shift(pb))
+        line.delete(array.shift(pl))
+        array.shift(pd)
+        array.shift(pv)
+
+// ─── Xoá box imbalance đã lấp (bullish: low < đáy gap, bearish: high > đỉnh gap) ───
+remove_filled_imb(array<box> pb, array<line> pl, array<bool> pd, array<float> pv) =>
+    int n = array.size(pb)
+    if n > 0
+        for i = n - 1 to 0
+            bool  is_b   = array.get(pd, i)
+            float lvl    = array.get(pv, i)
+            bool  filled = is_b ? low < lvl : high > lvl
+            if filled
+                box.delete(array.remove(pb, i))
+                line.delete(array.remove(pl, i))
+                array.remove(pd, i)
+                array.remove(pv, i)
+
+// ─── Danh sách điểm swing đã xác nhận, sắp theo bar tăng dần ───
+// Mỗi bar chỉ giữ 1 điểm (khớp với nhãn trên chart: nhãn sau thay nhãn trước trên cùng bar).
+MAX_SWING_POINTS = 2000
+var array<int>            sw_bar             = array.new<int>()
+var array<float>          sw_price           = array.new<float>()
+
+// ─── Xoá OB cũ nhất (FIFO). ob_list, ob_lux, ob_boxes luôn cùng kích thước ───
+evict_oldest_ob() =>
+    array.shift(ob_list)
+    array.shift(ob_lux)
+    box.delete(array.shift(ob_boxes))
+
+// ─── Thêm OB mới vào pool và vẽ box (xoá OB cũ nhất trước nếu đã đủ max_ob_active) ───
 add_ob(int origin_bar, float origin_high, float origin_low, bool is_bull, string source) =>
+    if max_ob_active > 0 and array.size(ob_list) >= max_ob_active
+        evict_oldest_ob()
     array.push(ob_list, smc.OrderBlock.new(origin_bar, origin_high, origin_low, is_bull, source, false, na))
+    int  ofs    = bar_index - origin_bar
+    bool is_lux = is_bull ? open[ofs] > close[ofs] : open[ofs] < close[ofs]
+    array.push(ob_lux, is_lux)
     color ob_col = is_bull ? ob_bull_color : ob_bear_color
     box b = box.new(origin_bar, origin_high, bar_index + 1, origin_low,
         border_color=ob_style_active == "None" ? na : ob_col, bgcolor=color.new(ob_col, ob_transparency),
-        border_style=ob_line_style_active)
+        border_style=ob_line_style_active,
+        text_color=ob_text_color, text_size=size.tiny,
+        text_halign=text.align_right, text_valign=text.align_bottom)
     array.push(ob_boxes, b)
 
-// ─── Xoá OB cũ nhất (FIFO) khi vượt giới hạn ───
-evict_oldest_ob() =>
-    array.shift(ob_list)
-    if array.size(ob_boxes) > 0
-        box.delete(array.shift(ob_boxes))
+// ─── Thêm điểm swing vào danh sách (giữ thứ tự bar, trùng bar thì ghi đè) ───
+add_swing_point(int b, float p) =>
+    int  n        = array.size(sw_bar)
+    int  pos      = n
+    bool found_eq = false
+    if n > 0
+        for k = n - 1 to 0
+            int bk = array.get(sw_bar, k)
+            if bk <= b
+                found_eq := bk == b
+                pos      := found_eq ? k : k + 1
+                break
+            pos := k
+    if found_eq
+        array.set(sw_price, pos, p)
+    else
+        array.insert(sw_bar, pos, b)
+        array.insert(sw_price, pos, p)
+    if array.size(sw_bar) > MAX_SWING_POINTS
+        array.shift(sw_bar)
+        array.shift(sw_price)
+
+// ─── Chỉ số điểm swing cuối cùng có bar <= target (-1 nếu không có), tìm nhị phân ───
+find_seg_start(int target) =>
+    int lo  = 0
+    int hi  = array.size(sw_bar) - 1
+    int res = -1
+    while lo <= hi
+        int mid = math.floor((lo + hi) / 2)
+        if array.get(sw_bar, mid) <= target
+            res := mid
+            lo  := mid + 1
+        else
+            hi  := mid - 1
+    res
+
+// ─── OB có nằm đúng vùng của chặng chứa nến gốc không ───
+// Chặng tăng (giá điểm sau > điểm đầu): đúng vùng khi điểm giữa OB < 50% chặng (discount).
+// Chặng giảm: đúng vùng khi điểm giữa OB > 50% chặng (premium).
+// Nến gốc sau điểm swing cuối (đang hình thành) hoặc trước điểm swing đầu tiên: chưa có chặng, trả về true.
+ob_in_segment_zone(int origin_bar, float ob_mid) =>
+    int   nsw     = array.size(sw_bar)
+    int   k       = find_seg_start(origin_bar)
+    bool  has_seg = k >= 0 and k < nsw - 1
+    float p0      = na
+    float p1      = na
+    if has_seg
+        p0 := array.get(sw_price, k)
+        p1 := array.get(sw_price, k + 1)
+    float m50     = (p0 + p1) / 2
+    bool  in_zone = not has_seg or (p1 > p0 ? ob_mid < m50 : ob_mid > m50)
+    in_zone
 
 // ╔══════════════════════════════════════════╗
 // ║      TIMEFRAME CHECK & RESET             ║
@@ -185,6 +299,7 @@ if seedMode == "Session Seed" and not timeframe.isminutes
 
 if seedMode == "Session Seed" and is_new_session
     st := smc.f_init_state()
+    pair_real := false
 
 // ╔══════════════════════════════════════════╗
 // ║           SEEDING LOGIC                  ║
@@ -196,11 +311,23 @@ if seedMode == "Session Seed" and is_new_session
 float piv_h = ta.pivothigh(pivotLength, pivotLength)
 float piv_l = ta.pivotlow(pivotLength, pivotLength)
 
+bool was_seeded = st.seeded
+
 if not st.seeded
     if seedMode == "Pivot Seed"
         st := smc.f_seed_pivot(st, piv_h, piv_l, pivotLength)
     else if seedMode == "Session Seed"
         st := smc.f_seed_session(st)
+
+// Pivot Seed vừa xong: 2 pivot seed là 2 điểm swing đầu tiên.
+// (Session Seed: bar đầu phiên chỉ là mốc tạm, điểm swing được thêm khi trend được xác định.)
+if seedMode == "Pivot Seed" and not was_seeded and st.seeded
+    if st.trend == 1
+        add_swing_point(st.hl_bar, st.hl_price)
+        add_swing_point(st.hh_bar, st.hh_price)
+    else
+        add_swing_point(st.lh_bar, st.lh_price)
+        add_swing_point(st.ll_bar, st.ll_price)
 
 // ╔══════════════════════════════════════════╗
 // ║        HÀM HELPER — VẼ ĐỒ HỌA           ║
@@ -258,7 +385,8 @@ plot_choch(int start_b, int end_b, float lvl, color col) =>
 // Mỗi bar chỉ giữ một nhãn cấu trúc. Nhãn xác nhận sau sẽ thay nhãn cũ trên cùng bar.
 var map<int, label> struct_label_at = map.new<int, label>()
 
-plot_label(int b_idx, string txt, color col, bool is_up) =>
+// transp: độ trong suốt thêm cho nền và chữ (0 = giữ nguyên màu input, dùng cho HLw/LHw)
+plot_label(int b_idx, string txt, color col, bool is_up, int transp = 0) =>
     if show_struct_labels
         if map.contains(struct_label_at, b_idx)
             label.delete(map.get(struct_label_at, b_idx))
@@ -266,8 +394,8 @@ plot_label(int b_idx, string txt, color col, bool is_up) =>
             x=b_idx,
             y=is_up ? low[bar_index - b_idx] : high[bar_index - b_idx],
             text=txt,
-            color=col,
-            textcolor=color.white,
+            color=transp > 0 ? color.new(col, transp) : col,
+            textcolor=transp > 0 ? color.new(color.white, transp) : color.white,
             style=is_up ? label.style_label_up : label.style_label_down,
             size=size.small
         ))
@@ -316,30 +444,44 @@ if st.seeded
     else if st.event == 2
         // CHoCH Bear (uptrend bị phá xuống)
         plot_choch(old_hl_bar, bar_index, old_hl_price, choch_color)
-        choch_bear_lvl := old_hl_price
     else if st.event == -2
         // CHoCH Bull (downtrend bị phá lên)
         plot_choch(old_lh_bar, bar_index, old_lh_price, choch_color)
-        choch_bull_lvl := old_lh_price
 
     // ─── CASE 0 → xác định trend lần đầu (chỉ xảy ra với Session Seed): mốc đối diện
     // (HL khi vừa lên Uptrend, LH khi vừa xuống Downtrend) đã biết sẵn từ lúc seed, vẽ ngay ───
     if old_trend == 0 and st.trend != 0
         if st.trend == 1
             plot_label(old_hl_bar, "HL", bullColor, true)
+            add_swing_point(old_hl_bar, old_hl_price)
         else
             plot_label(old_lh_bar, "LH", bearColor, false)
+            add_swing_point(old_lh_bar, old_lh_price)
 
     // ─── Phát hiện swing vừa được xác nhận (cand_type non-0 → 0) ───
+    // ─── HLw / LHw: pullback nông so với chặng trước ───
+    // Uptrend HL1→HH1→HL2→HH2: HL1/HH1 = old_hl/old_hh (chưa đổi tới lúc HH2 xác nhận), HL2 = st.hl_price (râu thấp nhất).
+    // HL2 cao hơn mức pullback yêu cầu → HLw. Downtrend tương tự cho LH2.
+    // Chỉ xét khi tiếp diễn (old_trend cùng chiều) và cặp trước là cặp thật (pair_real), bỏ qua seed và cặp đầu sau CHoCH.
+    float hl_need = old_hh_price - (old_hh_price - old_hl_price) * pb_thr / 100
+    float lh_need = old_ll_price + (old_lh_price - old_ll_price) * pb_thr / 100
+    bool  hl_weak = show_weak_swing and pair_real and old_trend == 1 and st.hl_price > hl_need
+    bool  lh_weak = show_weak_swing and pair_real and old_trend == -1 and st.lh_price < lh_need
+
     if old_cand_type != 0 and st.cand_type == 0
         if old_cand_type == 1
-            // HH vừa được xác nhận — vẽ HH và HL
+            // HH vừa được xác nhận — vẽ HH và HL (HLw nếu pullback nông)
             plot_label(st.hh_bar, "HH", bullColor, false)
-            plot_label(st.hl_bar, "HL", bullColor, true)
+            plot_label(st.hl_bar, hl_weak ? "HLw" : "HL", bullColor, true, hl_weak ? weak_transp : 0)
+            add_swing_point(st.hl_bar, st.hl_price)
+            add_swing_point(st.hh_bar, st.hh_price)
         else if old_cand_type == -1
-            // LL vừa được xác nhận — vẽ LL và LH
+            // LL vừa được xác nhận — vẽ LL và LH (LHw nếu hồi nông)
             plot_label(st.ll_bar, "LL", bearColor, true)
-            plot_label(st.lh_bar, "LH", bearColor, false)
+            plot_label(st.lh_bar, lh_weak ? "LHw" : "LH", bearColor, false, lh_weak ? weak_transp : 0)
+            add_swing_point(st.lh_bar, st.lh_price)
+            add_swing_point(st.ll_bar, st.ll_price)
+        pair_real := true
 
 // ╔══════════════════════════════════════════╗
 // ║     TEMP PIVOT — HIỂN THỊ PIVOT TẠM THỜI ║
@@ -383,221 +525,174 @@ if show_temp_pivot and show_struct_labels and st.cand_type != 0 and st.seeded an
 // ║   IMBALANCE DETECTION (FVG / OG / VI)   ║
 // ╚══════════════════════════════════════════╝
 
+// Phát hiện imbalance luôn chạy (show = true) để OB không phụ thuộc checkbox hiển thị.
+// show_fvg / show_og / show_vi chỉ quyết định vẽ box imbalance và bắn alert.
+
+// ─── Ẩn imbalance đã lấp ───
+// Chạy trước khi thêm box mới của bar này, nên box chỉ được xét lấp từ bar sau bar tạo ra nó.
+if hide_mit_imb
+    remove_filled_imb(fvg_boxes, fvg_lines, fvg_dir, fvg_lvl)
+    remove_filled_imb(og_boxes, og_lines, og_dir, og_lvl)
+    remove_filled_imb(vi_boxes, vi_lines, vi_dir, vi_lvl)
+
 // ─── Volume Imbalances (VI) ───
 // Bullish VI
 float bull_gap_top    = math.min(close, open)
 float bull_gap_btm    = math.max(close[1], open[1])
 
-[bull_vi, bull_vi_count] = smc.f_imbalance_detection(
-    show_vi, imb_usewidth, imb_width_method, imb_gapwidth,
+[bull_vi, _] = smc.f_imbalance_detection(
+    true, imb_usewidth, imb_width_method, imb_gapwidth,
     bull_gap_top, bull_gap_btm,
     open > close[1] and high[1] > low and close > close[1] and open > open[1] and high[1] < bull_gap_top,
     atr_val)
-
-bull_vi_filled = smc.f_bull_filled(show_imb_dashboard and bull_vi[1], bull_gap_btm[1])
 
 // Bearish VI
 float bear_gap_top    = math.min(close[1], open[1])
 float bear_gap_btm    = math.max(close, open)
 
-[bear_vi, bear_vi_count] = smc.f_imbalance_detection(
-    show_vi, imb_usewidth, imb_width_method, imb_gapwidth,
+[bear_vi, _] = smc.f_imbalance_detection(
+    true, imb_usewidth, imb_width_method, imb_gapwidth,
     bear_gap_top, bear_gap_btm,
     open < close[1] and low[1] < high and close < close[1] and open < open[1] and low[1] > bear_gap_btm,
     atr_val)
 
-bear_vi_filled = smc.f_bear_filled(show_imb_dashboard and bear_vi[1], bear_gap_top[1])
+if show_vi and bull_vi
+    add_imb_drawing(vi_boxes, vi_lines, vi_dir, vi_lvl,
+        box.new(bar_index - 1, bull_gap_top, bar_index + vi_extend, bull_gap_btm,
+            border_color=bull_vi_color, bgcolor=na, border_style=line.style_dotted),
+        line(na), true, bull_gap_btm)
 
-if bull_vi
-    box.new(bar_index - 1, bull_gap_top, bar_index + vi_extend, bull_gap_btm,
-        border_color=bull_vi_color, bgcolor=na, border_style=line.style_dotted)
-
-if bear_vi
-    box.new(bar_index - 1, bear_gap_top, bar_index + vi_extend, bear_gap_btm,
-        border_color=bear_vi_color, bgcolor=na, border_style=line.style_dotted)
+if show_vi and bear_vi
+    add_imb_drawing(vi_boxes, vi_lines, vi_dir, vi_lvl,
+        box.new(bar_index - 1, bear_gap_top, bar_index + vi_extend, bear_gap_btm,
+            border_color=bear_vi_color, bgcolor=na, border_style=line.style_dotted),
+        line(na), false, bear_gap_top)
 
 // ─── OB từ VI ───
-if show_ob and (bull_vi or bear_vi)
-    // FIFO: xóa OB cũ nhất nếu vượt giới hạn
-    if max_ob_active > 0 and array.size(ob_list) >= max_ob_active
-        evict_oldest_ob()
-
-    if bull_vi
-        add_ob(bar_index - 1, high[1], low[1], true, "VI")
-        ob_bull_count += 1
-
-    if bear_vi
-        add_ob(bar_index - 1, high[1], low[1], false, "VI")
-        ob_bear_count += 1
+if show_ob and bull_vi
+    add_ob(bar_index - 1, high[1], low[1], true, "VI")
+if show_ob and bear_vi
+    add_ob(bar_index - 1, high[1], low[1], false, "VI")
 
 // ─── Opening Gaps (OG) ───
 // Bullish OG
-[bull_og, bull_og_count] = smc.f_imbalance_detection(
-    show_og, imb_usewidth, imb_width_method, imb_gapwidth,
+[bull_og, _] = smc.f_imbalance_detection(
+    true, imb_usewidth, imb_width_method, imb_gapwidth,
     bull_gap_top, bull_gap_btm,
     low > high[1],
     atr_val)
 
-bull_og_filled = smc.f_bull_filled(show_imb_dashboard and bull_og, bull_gap_btm)
-
 // Bearish OG
-[bear_og, bear_og_count] = smc.f_imbalance_detection(
-    show_og, imb_usewidth, imb_width_method, imb_gapwidth,
+[bear_og, _] = smc.f_imbalance_detection(
+    true, imb_usewidth, imb_width_method, imb_gapwidth,
     bear_gap_top, bear_gap_btm,
     high < low[1],
     atr_val)
 
-bear_og_filled = smc.f_bear_filled(show_imb_dashboard and bear_og, bear_gap_top)
+if show_og and bull_og
+    add_imb_drawing(og_boxes, og_lines, og_dir, og_lvl,
+        box.new(bar_index - 1, bull_gap_top, bar_index + og_extend, bull_gap_btm,
+            border_color=na, bgcolor=color.new(bull_og_color, 50),
+            text="OG", text_color=color.white),
+        line(na), true, bull_gap_btm)
 
-if bull_og
-    box.new(bar_index - 1, bull_gap_top, bar_index + og_extend, bull_gap_btm,
-        border_color=na, bgcolor=color.new(bull_og_color, 50),
-        text="OG", text_color=color.white)
-
-if bear_og
-    box.new(bar_index - 1, bear_gap_top, bar_index + og_extend, bear_gap_btm,
-        border_color=na, bgcolor=color.new(bear_og_color, 50),
-        text="OG", text_color=color.white)
+if show_og and bear_og
+    add_imb_drawing(og_boxes, og_lines, og_dir, og_lvl,
+        box.new(bar_index - 1, bear_gap_top, bar_index + og_extend, bear_gap_btm,
+            border_color=na, bgcolor=color.new(bear_og_color, 50),
+            text="OG", text_color=color.white),
+        line(na), false, bear_gap_top)
 
 // ─── OB từ OG ───
-if show_ob and (bull_og or bear_og)
-    if max_ob_active > 0 and array.size(ob_list) >= max_ob_active
-        evict_oldest_ob()
-
-    if bull_og
-        add_ob(bar_index - 1, high[1], low[1], true, "OG")
-        ob_bull_count += 1
-
-    if bear_og
-        add_ob(bar_index - 1, high[1], low[1], false, "OG")
-        ob_bear_count += 1
+if show_ob and bull_og
+    add_ob(bar_index - 1, high[1], low[1], true, "OG")
+if show_ob and bear_og
+    add_ob(bar_index - 1, high[1], low[1], false, "OG")
 
 // ─── Fair Value Gaps (FVG) ───
 // Bullish FVG
-[bull_fvg, bull_fvg_count] = smc.f_imbalance_detection(
-    show_fvg, imb_usewidth, imb_width_method, imb_gapwidth,
+[bull_fvg, _] = smc.f_imbalance_detection(
+    true, imb_usewidth, imb_width_method, imb_gapwidth,
     low, high[2],
     low > high[2] and close[1] > high[2] and not (bull_og or bull_og[1]),
     atr_val)
 
-bull_fvg_filled = smc.f_bull_filled(show_imb_dashboard and bull_fvg, high[2])
-
 // Bearish FVG
-[bear_fvg, bear_fvg_count] = smc.f_imbalance_detection(
-    show_fvg, imb_usewidth, imb_width_method, imb_gapwidth,
+[bear_fvg, _] = smc.f_imbalance_detection(
+    true, imb_usewidth, imb_width_method, imb_gapwidth,
     low[2], high,
     high < low[2] and close[1] < low[2] and not (bear_og or bear_og[1]),
     atr_val)
 
-bear_fvg_filled = smc.f_bear_filled(show_imb_dashboard and bear_fvg, low[2])
-
-if bull_fvg
+if show_fvg and bull_fvg
     float bull_fvg_avg = math.avg(low, high[2])
-    box.new(bar_index - 2, low, bar_index + fvg_extend, high[2],
-        border_color=na, bgcolor=color.new(bull_fvg_color, 80))
-    line.new(bar_index - 2, bull_fvg_avg, bar_index + fvg_extend, bull_fvg_avg,
-        color=bull_fvg_color)
+    add_imb_drawing(fvg_boxes, fvg_lines, fvg_dir, fvg_lvl,
+        box.new(bar_index - 2, low, bar_index + fvg_extend, high[2],
+            border_color=na, bgcolor=color.new(bull_fvg_color, 80)),
+        line.new(bar_index - 2, bull_fvg_avg, bar_index + fvg_extend, bull_fvg_avg,
+            color=bull_fvg_color),
+        true, high[2])
 
-if bear_fvg
+if show_fvg and bear_fvg
     float bear_fvg_avg = math.avg(low[2], high)
-    box.new(bar_index - 2, low[2], bar_index + fvg_extend, high,
-        border_color=na, bgcolor=color.new(bear_fvg_color, 80))
-    line.new(bar_index - 2, bear_fvg_avg, bar_index + fvg_extend, bear_fvg_avg,
-        color=bear_fvg_color)
+    add_imb_drawing(fvg_boxes, fvg_lines, fvg_dir, fvg_lvl,
+        box.new(bar_index - 2, low[2], bar_index + fvg_extend, high,
+            border_color=na, bgcolor=color.new(bear_fvg_color, 80)),
+        line.new(bar_index - 2, bear_fvg_avg, bar_index + fvg_extend, bear_fvg_avg,
+            color=bear_fvg_color),
+        false, low[2])
 
 // ─── OB từ FVG ───
-if show_ob and (bull_fvg or bear_fvg)
-    if max_ob_active > 0 and array.size(ob_list) >= max_ob_active
-        evict_oldest_ob()
+if show_ob and bull_fvg
+    add_ob(bar_index - 2, high[2], low[2], true, "FVG")
+if show_ob and bear_fvg
+    add_ob(bar_index - 2, high[2], low[2], false, "FVG")
 
-    if bull_fvg
-        add_ob(bar_index - 2, high[2], low[2], true, "FVG")
-        ob_bull_count += 1
+// ─── OB Mitigation Check (mỗi bar): đánh dấu mitigated và đóng box tại bar mitigation ───
+int ob_size = array.size(ob_list)
+if ob_size > 0
+    for i = ob_size - 1 to 0
+        smc.OrderBlock ob_chk = array.get(ob_list, i)
+        bool triggered = not ob_chk.is_mitigated and (ob_chk.is_bullish ? low <= ob_chk.top : high >= ob_chk.bottom)
+        if triggered
+            ob_chk.is_mitigated   := true
+            ob_chk.bar_mitigation := bar_index
+            box.set_right(array.get(ob_boxes, i), bar_index)
 
-    if bear_fvg
-        add_ob(bar_index - 2, high[2], low[2], false, "FVG")
-        ob_bear_count += 1
-
-// ─── OB Mitigation Check + Bộ Lọc Hiển Thị ───
-if show_ob
-    int ob_size = array.size(ob_list)
-    if ob_size > 0
-        for i = ob_size - 1 to 0
-            smc.OrderBlock ob_chk   = array.get(ob_list, i)
-            bool       is_bull  = ob_chk.is_bullish
-            bool       is_mit   = ob_chk.is_mitigated
-            if not is_mit
-                bool triggered = is_bull ? (low <= ob_chk.top) : (high >= ob_chk.bottom)
-                if triggered
-                    ob_chk.is_mitigated   := true
-                    ob_chk.bar_mitigation := bar_index
-                    array.set(ob_list, i, ob_chk)
-                    if is_bull
-                        ob_bull_mitigated += 1
-                    else
-                        ob_bear_mitigated += 1
-
-                    // Cập nhật box: đóng tại mitigation bar, đổi style
-                    if i < array.size(ob_boxes)
-                        box b_mit = array.get(ob_boxes, i)
-                        box.set_right(b_mit, bar_index)
-                        box.set_bgcolor(b_mit, color.new(
-                            is_bull ? ob_bull_color : ob_bear_color,
-                            ob_mit_transparency))
-
-    // Kéo dài box active đến bar cuối (style cuối cùng quyết định hiển thị)
-    if barstate.islast and array.size(ob_boxes) > 0 and array.size(ob_list) > 0
-        int box_ct = math.min(array.size(ob_list), array.size(ob_boxes))
-        for i = 0 to box_ct - 1
-            smc.OrderBlock ob_ext = array.get(ob_list, i)
-            if not ob_ext.is_mitigated
-                box b_ext = array.get(ob_boxes, i)
-                box.set_right(b_ext, bar_index + 1)
-
+// ─── Style + bộ lọc hiển thị OB: chỉ cần tính ở bar cuối ───
+if barstate.islast and ob_size > 0
     // OB vừa mitigated gần nhất: bar mitigation lớn nhất, trùng bar thì lấy index nhỏ nhất
     int last_mit_idx = na
     int last_mit_bar = na
-    if array.size(ob_list) > 0
-        for i = 0 to array.size(ob_list) - 1
-            smc.OrderBlock ob_scan = array.get(ob_list, i)
-            if ob_scan.is_mitigated
-                if na(last_mit_bar) or ob_scan.bar_mitigation > last_mit_bar
-                    last_mit_bar := ob_scan.bar_mitigation
-                    last_mit_idx := i
+    for i = 0 to ob_size - 1
+        smc.OrderBlock ob_scan = array.get(ob_list, i)
+        if ob_scan.is_mitigated and (na(last_mit_bar) or ob_scan.bar_mitigation > last_mit_bar)
+            last_mit_bar := ob_scan.bar_mitigation
+            last_mit_idx := i
 
-    // Bộ lọc hiển thị OB theo ob_filter_mode
     bool show_active_ob    = ob_filter_mode == "All" or ob_filter_mode == "Active"
     bool show_mitigated_ob = ob_filter_mode == "All" or ob_filter_mode == "Mitigated"
 
-    if barstate.islast and array.size(ob_boxes) > 0 and array.size(ob_list) > 0
-        int box_ct2 = math.min(array.size(ob_list), array.size(ob_boxes))
-        for i = 0 to box_ct2 - 1
-            smc.OrderBlock ob_f = array.get(ob_list, i)
-            box        b_f  = array.get(ob_boxes, i)
-            bool       is_bull_f = ob_f.is_bullish
-            color      border_c  = is_bull_f ? ob_bull_color : ob_bear_color
-            color      bg_c      = is_bull_f ? ob_bull_color : ob_bear_color
-            bool       is_last_mitigated = (i == last_mit_idx)
-            bool       border_off  = ob_f.is_mitigated ? ob_style_mit == "None" : ob_style_active == "None"
-            color      border_draw = border_off ? na : border_c
+    for i = 0 to ob_size - 1
+        smc.OrderBlock ob_f   = array.get(ob_list, i)
+        box   b_f      = array.get(ob_boxes, i)
+        bool  is_mit_f = ob_f.is_mitigated
+        bool  is_lux_f = array.get(ob_lux, i)
+        color ob_col   = ob_f.is_bullish ? ob_bull_color : ob_bear_color
 
-            // OB vừa mitigated theo checkbox show_last_ob, các OB mitigated khác theo filter
-            bool show_mit_this = is_last_mitigated ? show_last_ob : show_mitigated_ob
-            box.set_border_style(b_f, ob_f.is_mitigated ? ob_line_style_mit : ob_line_style_active)
-            if ob_f.is_mitigated
-                if show_mit_this
-                    box.set_border_color(b_f, border_draw)
-                    box.set_bgcolor(b_f, color.new(bg_c, ob_mit_transparency))
-                else
-                    box.set_border_color(b_f, na)
-                    box.set_bgcolor(b_f, na)
-            else
-                if show_active_ob
-                    box.set_border_color(b_f, border_draw)
-                    box.set_bgcolor(b_f, color.new(bg_c, ob_transparency))
-                else
-                    box.set_border_color(b_f, na)
-                    box.set_bgcolor(b_f, na)
+        // Lọc theo chặng swing: luxOB luôn hiện, OB khác phải đúng vùng của chặng chứa nến gốc
+        bool seg_ok  = not filter_seg_ob or is_lux_f or ob_in_segment_zone(ob_f.bar_origin, math.avg(ob_f.top, ob_f.bottom))
+        // OB vừa mitigated theo checkbox show_last_ob, các OB mitigated khác theo ob_filter_mode
+        bool visible = seg_ok and (is_mit_f ? (i == last_mit_idx ? show_last_ob : show_mitigated_ob) : show_active_ob)
+        bool no_border = is_mit_f ? ob_style_mit == "None" : ob_style_active == "None"
+
+        // OB active kéo dài tới bar cuối; OB mitigated giữ mép phải tại bar mitigation
+        if not is_mit_f
+            box.set_right(b_f, bar_index + 1)
+        box.set_text(b_f, visible and is_lux_f ? "luxOB" : "")
+        box.set_border_style(b_f, is_mit_f ? ob_line_style_mit : ob_line_style_active)
+        box.set_border_color(b_f, visible and not no_border ? ob_col : na)
+        box.set_bgcolor(b_f, visible ? color.new(ob_col, is_mit_f ? ob_mit_transparency : ob_transparency) : na)
 
 // ╔══════════════════════════════════════════╗
 // ║     BẢNG THỐNG KÊ CẤU TRÚC SMC          ║
@@ -643,150 +738,43 @@ if show_dashboard and barstate.islast
     )
 
     string row3_col1 = "Vị trí trong Swing"
-    string row3_col2 = str.tostring(pos_pct, "#.##") + "%"
+    // Premium/Discount theo vị trí thật trong swing (raw > 50% = gần Swing High = Premium), không phụ thuộc trend
+    string zone_txt  = pos_pct_raw > 50 ? "Premium" : "Discount"
+    string row3_col2 = str.tostring(pos_pct, "#.##") + "% " + zone_txt
 
     // Fill bảng
-    set_smc_row(smc_table, 0, "THÔNG SỐ SMC", (st.trend == 1 ? "BULLISH" : "BEARISH"),
-        color.white, #3d4252, (st.trend == 1 ? bullColor : bearColor))
+    // trend == 0: Session Seed chưa có breakout đầu tiên, chưa xác định xu hướng
+    string trend_txt = st.trend == 1 ? "BULLISH" : st.trend == -1 ? "BEARISH" : "CHƯA XÁC ĐỊNH"
+    color  trend_bg  = st.trend == 1 ? bullColor : st.trend == -1 ? bearColor : color.gray
+    set_smc_row(smc_table, 0, "THÔNG SỐ SMC", trend_txt, color.white, #3d4252, trend_bg)
     set_smc_row(smc_table, 1, row1_col1, row1_col2, color.white)
     set_smc_row(smc_table, 2, row2_col1, row2_col2, color.white)
 
-    // Màu sắc: Bull → % cao = Discount (xanh), % thấp = Premium (đỏ)
-    //          Bear → % cao = Premium (đỏ), % thấp = Discount (xanh)
-    color pos_color = (st.trend == 1) ? (pos_pct > 50 ? color.green : color.red)
-                                  : (pos_pct > 50 ? color.red   : color.green)
+    // Màu theo vùng thật: Premium đỏ, Discount xanh (khớp với zone_txt)
+    color pos_color = pos_pct_raw > 50 ? color.red : color.green
 
     set_smc_row(smc_table, 3, row3_col1, row3_col2, pos_color)
-
-// ╔══════════════════════════════════════════╗
-// ║   BẢNG THỐNG KÊ IMBALANCE (FVG/OG/VI)   ║
-// ╚══════════════════════════════════════════╝
-
-// ─── Hàm điền dữ liệu vào bảng imbalance ───
-set_imb_cells(table tb, int column, int bull_filled_val, int bull_count_val, int bear_filled_val, int bear_count_val, color bull_css, color bear_css, string size_str) =>
-    string sz = smc.f_get_imb_text_size(size_str)
-
-    table.cell(tb, column, 1, str.tostring(bull_count_val),
-        text_color=bull_css, text_size=sz, text_halign=text.align_left)
-
-    float bull_fill_pct = bull_count_val > 0 ? bull_filled_val / bull_count_val : 0.0
-    table.cell(tb, column, 2, str.tostring(bull_fill_pct * 100, "#.##") + "%",
-        text_color=bull_css, text_size=sz, text_halign=text.align_left)
-
-    table.cell(tb, column, 3, str.tostring(bear_count_val),
-        text_color=bear_css, text_size=sz, text_halign=text.align_left)
-
-    float bear_fill_pct = bear_count_val > 0 ? bear_filled_val / bear_count_val : 0.0
-    table.cell(tb, column, 4, str.tostring(bear_fill_pct * 100, "#.##") + "%",
-        text_color=bear_css, text_size=sz, text_halign=text.align_left)
-
-// ─── Khởi tạo bảng imbalance ───
-var table imb_table = table.new(
-    smc.f_get_dashboard_pos(imb_dashboard_pos),
-    columns=6,
-    rows=7,
-    bgcolor=#1e222d,
-    border_color=#5b5f6b,
-    border_width=1,
-    frame_color=#5b5f6b,
-    frame_width=1
-)
-
-if barstate.isfirst and show_imb_dashboard
-    // Hàng tiêu đề — tên các loại imbalance
-    if show_fvg
-        table.cell(imb_table, 2, 0, "〓 FVG",
-            text_color=color.white, text_size=size.small)
-
-    if show_og
-        table.cell(imb_table, 3, 0, "◼ OG",
-            text_color=color.white, text_size=size.small)
-
-    if show_vi
-        table.cell(imb_table, 4, 0, "⬚ VI",
-            text_color=color.white, text_size=size.small)
-
-    if show_ob
-        table.cell(imb_table, 5, 0, "▣ OB",
-            text_color=color.white, text_size=size.small)
-
-    // Merge ô tiêu đề góc
-    table.merge_cells(imb_table, 0, 0, 1, 0)
-
-    // Hàng Bullish
-    table.cell(imb_table, 0, 1, "Bullish",
-        text_color=#00e676, text_size=size.small)
-
-    table.cell(imb_table, 1, 1, "Tần Suất",
-        text_color=#00e676, text_size=size.small, text_halign=text.align_left)
-
-    table.cell(imb_table, 1, 2, "Đã Lấp",
-        text_color=#00e676, text_size=size.small, text_halign=text.align_left)
-
-    table.merge_cells(imb_table, 0, 1, 0, 2)
-
-    // Hàng Bearish
-    table.cell(imb_table, 0, 3, "Bearish",
-        text_color=#ff5252, text_size=size.small)
-
-    table.cell(imb_table, 1, 3, "Tần Suất",
-        text_color=#ff5252, text_size=size.small, text_halign=text.align_left)
-
-    table.cell(imb_table, 1, 4, "Đã Lấp",
-        text_color=#ff5252, text_size=size.small, text_halign=text.align_left)
-
-    table.merge_cells(imb_table, 0, 3, 0, 4)
-
-// ─── Cập nhật dữ liệu bảng imbalance ───
-if barstate.islast and show_imb_dashboard
-    if show_fvg
-        set_imb_cells(imb_table, 2,
-            bull_fvg_filled, bull_fvg_count,
-            bear_fvg_filled, bear_fvg_count,
-            bull_fvg_color, bear_fvg_color, imb_text_size)
-
-    if show_og
-        set_imb_cells(imb_table, 3,
-            bull_og_filled, bull_og_count,
-            bear_og_filled, bear_og_count,
-            bull_og_color, bear_og_color, imb_text_size)
-
-    if show_vi
-        set_imb_cells(imb_table, 4,
-            bull_vi_filled, bull_vi_count,
-            bear_vi_filled, bear_vi_count,
-            bull_vi_color, bear_vi_color, imb_text_size)
-
-    if show_ob
-        set_imb_cells(imb_table, 5,
-            ob_bull_mitigated, ob_bull_count,
-            ob_bear_mitigated, ob_bear_count,
-            ob_bull_color, ob_bear_color, imb_text_size)
 
 // ╔══════════════════════════════════════════╗
 // ║              ALERTS                      ║
 // ╚══════════════════════════════════════════╝
 
-// ─── CHoCH xác nhận theo đóng nến ───
-// Phá cấu trúc được ghi nhận trên mọi tick. Alert chỉ bắn khi nến đóng vẫn vượt mức đã phá.
-choch_bear_triggered := barstate.isconfirmed and not na(choch_bear_lvl) and close < choch_bear_lvl
-choch_bull_triggered := barstate.isconfirmed and not na(choch_bull_lvl) and close > choch_bull_lvl
-if barstate.isconfirmed
-    choch_bear_lvl := na
-    choch_bull_lvl := na
-
 // ─── FVG Alerts ───
-alertcondition(bull_fvg, "Bullish FVG", "Phát hiện Bullish FVG")
-alertcondition(bear_fvg, "Bearish FVG", "Phát hiện Bearish FVG")
+alertcondition(show_fvg and bull_fvg, "Bullish FVG", "Phát hiện Bullish FVG")
+alertcondition(show_fvg and bear_fvg, "Bearish FVG", "Phát hiện Bearish FVG")
 
 // ─── OG Alerts ───
-alertcondition(bull_og, "Bullish OG", "Phát hiện Bullish OG")
-alertcondition(bear_og, "Bearish OG", "Phát hiện Bearish OG")
+alertcondition(show_og and bull_og, "Bullish OG", "Phát hiện Bullish OG")
+alertcondition(show_og and bear_og, "Bearish OG", "Phát hiện Bearish OG")
 
 // ─── VI Alerts ───
-alertcondition(bull_vi, "Bullish VI", "Phát hiện Bullish VI")
-alertcondition(bear_vi, "Bearish VI", "Phát hiện Bearish VI")
+alertcondition(show_vi and bull_vi, "Bullish VI", "Phát hiện Bullish VI")
+alertcondition(show_vi and bear_vi, "Bearish VI", "Phát hiện Bearish VI")
 
-// ─── CHoCH Alerts ───
-alertcondition(choch_bull_triggered, "Bullish CHoCH", "Phát hiện Bullish CHoCH - Đảo chiều tăng")
-alertcondition(choch_bear_triggered, "Bearish CHoCH", "Phát hiện Bearish CHoCH - Đảo chiều giảm")
+// ─── BoS / CHoCH Alerts ───
+// Chỉ bắn trên nến đã đóng. State machine chạy lại mỗi tick từ trạng thái đã commit của nến trước,
+// nên ở tick đóng nến st.event phản ánh đúng việc close cuối cùng có vượt mức cấu trúc hay không.
+alertcondition(barstate.isconfirmed and st.event == 1,  "Bullish BoS",   "Phát hiện Bullish BoS - Tiếp diễn xu hướng tăng")
+alertcondition(barstate.isconfirmed and st.event == -1, "Bearish BoS",   "Phát hiện Bearish BoS - Tiếp diễn xu hướng giảm")
+alertcondition(barstate.isconfirmed and st.event == -2, "Bullish CHoCH", "Phát hiện Bullish CHoCH - Đảo chiều tăng")
+alertcondition(barstate.isconfirmed and st.event == 2,  "Bearish CHoCH", "Phát hiện Bearish CHoCH - Đảo chiều giảm")

@@ -1,9 +1,9 @@
 # SMC Market Structure Indicator — Tài Liệu Hướng Dẫn
 
-> **Script**: [indicators/smc_market_structure.pine](../indicators/smc_market_structure.pine) (v2.0)
+> **Script**: [indicators/smc_market_structure.pine](../indicators/smc_market_structure.pine) (v2.1)
 > **Script MTF**: [indicators/smc_market_structure_mtf.pine](../indicators/smc_market_structure_mtf.pine) (v2.2)
 > **Library dùng chung**: [libraries/smc_core.pine](smc-core.md) (v1.3, `import anthonydang/smc_core/3 as smc`) — cả bản base và bản MTF đều import từ v3.
-> **Ngày tạo**: 2026-06-18 / **Cập nhật**: 2026-11-24
+> **Ngày tạo**: 2026-06-18 / **Cập nhật**: 2026-11-29
 > **Pine Script**: v6
 > **Loại**: Indicator (overlay)
 
@@ -45,6 +45,8 @@ Indicator tự động phát hiện và đánh dấu:
 | **Opening Gap** | `OG` | Khoảng trống mở cửa giữa 2 nến liên tiếp |
 | **Volume Imbalance** | `VI` | Mất cân bằng khối lượng giữa 2 nến |
 | **Order Block** | `OB` | Vùng giá của nến gốc tạo ra imbalance |
+| **luxOB** | `luxOB` | OB có nến gốc ngược chiều imbalance (v2.1) |
+| **Pullback nông** | `HLw` / `LHw` | HL/LH chưa pullback tới ngưỡng của chặng trước, dễ bị CHoCH (v2.1) |
 | **Vị trí Premium/Discount** | `% trong Swing` | Giá đang ở vùng Premium (>50%) hay Discount (<50%) |
 
 ---
@@ -183,6 +185,10 @@ OB Mitigated (đã bị phá):
 | **Hiển Thị** | `bool` | `true` | Bật/tắt label HH/HL/LL/LH |
 | **Màu Label Bull (HH/HL)** | `color` | `blue` | Màu cho HH và HL |
 | **Màu Label Bear (LL/LH)** | `color` | `red` | Màu cho LL và LH |
+| **Hiển Thị Pivot Tạm (HL?/LH?)** | `bool` | `true` | Nhãn xám cho đáy/đỉnh tạm trong lúc đang săn |
+| **Đánh Dấu HLw/LHw (Pullback Nông)** | `bool` | `true` | Đổi nhãn HL thành HLw, LH thành LHw khi pullback chưa đạt ngưỡng (v2.1) |
+| **Ngưỡng Pullback (%)** | `float` | `50` | Độ sâu pullback tối thiểu so với chặng trước, 1–99 |
+| **Độ Trong Suốt Label HLw/LHw** | `int` | `50` | 0–100, áp dụng cho nền và chữ của nhãn HLw/LHw |
 
 ### Nhóm "Dashboard"
 
@@ -231,6 +237,8 @@ OB Mitigated (đã bị phá):
 | **Kiểu Viền OB Active** | `string` | `"Dashed"` | `Solid` / `Dashed` / `Dotted` / `None` (không viền) |
 | **Độ Trong Suốt OB Mitigated** | `int` | `85` | 0–100, áp dụng cho OB đã mitigated |
 | **Kiểu Viền OB Mitigated** | `string` | `"Solid"` | `Solid` / `Dashed` / `Dotted` / `None` (không viền) |
+| **Hiển Thị OB Vừa Mitigated** | `bool` | `true` | OB mitigated gần nhất hiện theo checkbox này, không theo bộ lọc |
+| **Màu Chữ Nhãn luxOB** | `color` | `white` | Màu chữ "luxOB" ở góc dưới phải box (v2.1) |
 
 ### Nhóm "Bộ Lọc Imbalance"
 
@@ -239,14 +247,16 @@ OB Mitigated (đã bị phá):
 | **Lọc Theo Độ Rộng** | `bool` | `false` | Bật lọc kích thước tối thiểu |
 | **Độ Rộng Tối Thiểu** | `float` | `0` | Ngưỡng lọc |
 | **Đơn Vị** | `string` | `"Points"` | `Points` / `%` / `ATR` |
+| **Số Box Tối Đa Mỗi Loại (FVG/OG/VI)** | `int` | `100` | 10–130. Vượt giới hạn thì xoá box cũ nhất của loại đó (v2.1) |
+| **Ẩn FVG/OG/VI Đã Lấp** | `bool` | `false` | Xoá box khi gap đã lấp hết. Không ảnh hưởng OB (v2.1) |
 
-### Nhóm "Dashboard Imbalance"
+Checkbox "Hiển Thị" của FVG/OG/VI chỉ quyết định vẽ box và bắn alert. Imbalance luôn được phát hiện ngầm, nên tắt FVG không làm mất OB (v2.1).
+
+### Nhóm "Lọc OB Theo Chặng" (v2.1)
 
 | Tham Số | Loại | Mặc Định | Mô Tả |
 |---|---|---|---|
-| **Hiển Thị Dashboard** | `bool` | `false` | Bật/tắt bảng thống kê imbalance |
-| **Vị Trí** | `string` | `"Bottom Right"` | Góc đặt bảng |
-| **Kích Thước Chữ** | `string` | `"Tiny"` | `Tiny` / `Small` / `Normal` |
+| **Chỉ Hiển Thị OB Đúng Vùng Của Chặng Swing** | `bool` | `false` | Tắt: hiện tất cả OB. Bật: lọc theo chặng swing, xem [Lọc OB theo chặng swing](#lọc-ob-theo-chặng-swing-v21) |
 
 ---
 
@@ -510,12 +520,29 @@ Imbalance xuất hiện
 | **Active** | Hiện | Ẩn |
 | **Mitigated** | Ẩn | Hiện |
 
+### luxOB (v2.1)
+
+OB có nến gốc ngược chiều với hướng imbalance: OB Buy tạo từ nến giảm, OB Sell tạo từ nến tăng. Box có nhãn "luxOB" ở góc dưới bên phải.
+
+### Lọc OB theo chặng swing (v2.1)
+
+Bật bằng checkbox "Chỉ Hiển Thị OB Đúng Vùng Của Chặng Swing".
+
+- **Chặng** là đoạn giữa 2 điểm swing liên tiếp đã xác nhận (các điểm có nhãn HH/HL/LL/LH trên chart). Chỉ hướng của chặng quan trọng, nhãn của điểm không ảnh hưởng.
+- Mỗi OB thuộc chặng chứa nến gốc của nó. Nến gốc nằm đúng bar của một điểm swing thì tính vào chặng bắt đầu từ điểm đó.
+- **Chặng tăng (L → H):** chỉ hiện OB có điểm giữa dưới 50% chặng (discount).
+- **Chặng giảm (H → L):** chỉ hiện OB có điểm giữa trên 50% chặng (premium).
+- **Luôn hiện:** luxOB, và OB đang hình thành (nến gốc sau điểm swing cuối). Khi điểm swing tiếp theo xác nhận, OB đang hình thành tự được lọc theo chặng mới.
+- Không phân biệt OB Buy hay Sell. Bộ lọc All/Active/Mitigated vẫn áp dụng như cũ.
+
+Danh sách điểm swing (`sw_bar`, `sw_price`) giữ tối đa 2000 điểm. Tìm chặng bằng tìm nhị phân trên bar.
+
 ### Quota Control
 
-Indicator có giới hạn 500 boxes. Để tránh vượt quota:
-- `max_ob_active` (mặc định 30) giới hạn số OB active hiển thị
-- Khi vượt, OB cũ nhất bị xóa tự động (FIFO)
-- Đặt `max_ob_active = 0` để tắt giới hạn (không khuyến nghị)
+Indicator có giới hạn 500 boxes cho cả script. Để tránh vượt quota:
+- `max_ob_active` (mặc định 30) giới hạn số OB. Khi vượt, OB cũ nhất bị xóa tự động (FIFO).
+- "Số Box Tối Đa Mỗi Loại" (mặc định 100, tối đa 130) giới hạn box FVG/OG/VI. Ở mức tối đa, 3 × 130 + 100 OB = 490 box, dưới 500.
+- Đặt `max_ob_active = 0` để tắt giới hạn OB (không khuyến nghị, có thể vượt 500 box).
 
 ---
 
@@ -533,11 +560,14 @@ Hiển thị ở góc trên bên phải:
 ├──────────────────────────┤
 │ HL Price      │ 1,180.00 │  ← Swing Low hiện tại
 ├──────────────────────────┤
-│ Vị trí trong  │  32.45%  │  ← % Discount/Premium
-│ Swing         │          │     Màu xanh: Discount
+│ Vị trí trong  │  32.45%  │  ← % kèm chữ Premium/Discount
+│ Swing         │ Discount │     Màu xanh: Discount
 │               │          │     Màu đỏ: Premium
 └──────────────────────────┘
 ```
+
+- Ô trạng thái hiện **CHƯA XÁC ĐỊNH** (nền xám) khi `trend = 0`, tức Session Seed chưa có breakout đầu tiên (v2.1).
+- Chữ Premium/Discount và màu tính theo vị trí thật của giá trong swing: nửa trên là Premium, nửa dưới là Discount. Số % vẫn giữ cách hiển thị cũ (trend tăng đảo ngược: % cao = Discount).
 
 ### Cách Đọc Vị Trí Premium/Discount
 
@@ -549,34 +579,13 @@ Hiển thị ở góc trên bên phải:
 | **50–75%** | Premium (giá đắt) | Có thể SELL (trong downtrend) |
 | **75–100%** | Premium sâu (giá rất đắt) | Cân nhắc SELL hoặc chốt lời BUY |
 
-### Dashboard Imbalance/OB
-
-Hiển thị ở góc dưới bên phải (tắt mặc định, bật trong Settings):
-
-```
-┌──────────┬──────────┬──────────┬──────────┬──────────┐
-│          │  〓 FVG  │  ◼ OG   │  ⬚ VI   │  ▣ OB   │
-├──────────┼──────────┼──────────┼──────────┼──────────┤
-│ Bullish  │ Tần Suất │    15    │    3     │    8     │   26    │
-│          │ Đã Lấp   │   60%    │   33%    │   50%    │   42%   │
-├──────────┼──────────┼──────────┼──────────┼──────────┤
-│ Bearish  │ Tần Suất │    12    │    2     │    7     │   21    │
-│          │ Đã Lấp   │   50%    │   50%    │   43%    │   38%   │
-└──────────┴──────────┴──────────┴──────────┴──────────┘
-```
-
-| Cột | Ý Nghĩa |
-|---|---|
-| **〓 FVG** | Fair Value Gaps — tần suất và % đã lấp bởi giá |
-| **◼ OG** | Opening Gaps |
-| **⬚ VI** | Volume Imbalances |
-| **▣ OB** | Order Blocks — thống kê active + mitigated |
+Dashboard Imbalance/OB (Tần Suất / Đã Lấp) đã bị bỏ ở v2.1.
 
 Bảng sử dụng nền tối `#1e222d` (không transparency) để đảm bảo độ tương phản cao trên mọi nền chart (kể cả nền trắng).
 
 ### Alert Conditions
 
-Indicator cung cấp 8 alert conditions có thể dùng để tạo cảnh báo trên TradingView:
+Indicator cung cấp các alert condition sau để tạo cảnh báo trên TradingView:
 
 | Alert | Kích Hoạt Khi |
 |---|---|
@@ -586,8 +595,12 @@ Indicator cung cấp 8 alert conditions có thể dùng để tạo cảnh báo 
 | **Bearish OG** | Xuất hiện Opening Gap giảm |
 | **Bullish VI** | Xuất hiện Volume Imbalance tăng |
 | **Bearish VI** | Xuất hiện Volume Imbalance giảm |
-| **Bullish CHoCH** | Nến đóng vượt LH, bắt đầu săn đảo chiều tăng. Alert chỉ bắn trên nến đã đóng |
-| **Bearish CHoCH** | Nến đóng phá HL, bắt đầu săn đảo chiều giảm. Alert chỉ bắn trên nến đã đóng |
+| **Bullish BoS** | Nến đóng vượt HH trong uptrend (v2.1). Chỉ bắn trên nến đã đóng |
+| **Bearish BoS** | Nến đóng phá LL trong downtrend (v2.1). Chỉ bắn trên nến đã đóng |
+| **Bullish CHoCH** | Nến đóng vượt LH, bắt đầu săn đảo chiều tăng. Chỉ bắn trên nến đã đóng |
+| **Bearish CHoCH** | Nến đóng phá HL, bắt đầu săn đảo chiều giảm. Chỉ bắn trên nến đã đóng |
+
+Alert FVG/OG/VI chỉ bắn khi checkbox "Hiển Thị" của loại đó đang bật.
 
 ---
 
@@ -631,9 +644,9 @@ Indicator cung cấp 8 alert conditions có thể dùng để tạo cảnh báo 
 | Hạn Chế | Mô Tả | Cách Xử Lý |
 |---|---|---|
 | **Repainting** | `ta.pivothigh()`/`ta.pivotlow()` có độ trễ `pivotLength` bar | Dùng `barstate.isconfirmed` |
-| **Giới hạn 500 boxes** | FVG xuất hiện thường xuyên → dễ hết quota | Dùng `max_ob_active` và tắt bớt loại imbalance khi cần |
-| **Giới hạn 500 lines** | FVG midline + BoS/CHoCH cùng chia sẻ quota | Tắt FVG khi không cần, hoặc đặt `fvg_extend=0` |
-| **Giới hạn 500 labels** | HH/HL + BoS/CHoCH labels | Thường không phải vấn đề |
+| **Giới hạn 500 boxes** | Box OB và FVG/OG/VI dùng chung quota | Từ v2.1 mỗi loại imbalance có giới hạn riêng (mặc định 100), tổng tối đa 490 box |
+| **Giới hạn 500 lines** | FVG midline (tối đa 130) + BoS/CHoCH cùng chia sẻ quota. BoS/CHoCH chưa có giới hạn | Trên range dài, line cũ nhất bị TradingView tự xoá |
+| **Giới hạn 500 labels** | HH/HL + BoS/CHoCH labels, chưa có giới hạn | Trên range dài, label cũ nhất bị TradingView tự xoá |
 | **Không có historical labels** | Chỉ thấy cấu trúc từ lúc thêm indicator | Hạn chế cố hữu của Pine Script |
 
 ### Cạm Bẫy Thường Gặp
@@ -674,17 +687,32 @@ Bảng MTF hiển thị trend (BULL/BEAR/WAIT) thật từ `SwingState.trend` k�
 
 ### So Sánh 2 Phiên Bản
 
-| | Base (v2.0) | MTF (v2.2) |
+| | Base (v2.1) | MTF (v2.2) |
 |---|---|---|
 | **File** | `indicators/smc_market_structure.pine` | `indicators/smc_market_structure_mtf.pine` |
 | **State machine** | Dùng `smc_core` trực tiếp trên chart TF (không qua `request.security()`) | Dùng `smc_core` qua `request.security()` wrapper cho mỗi TF phụ |
-| **Input groups** | 11 | 12 (+ Multi-Timeframe) |
+| **Lọc OB theo chặng, HLw/LHw** | Có (v2.1) | Không |
 | **request.security()** | 0 | 0–3 (tuỳ số TF bật, `"None"` để tắt từng slot) |
 | **Phù hợp** | Máy yếu, chart đơn giản | Phân tích đa khung thời gian |
 
 ---
 
 ## Kế Hoạch Phát Triển
+
+### v2.1 (Đã Hoàn Thành — 2026-11-29)
+
+Phát triển qua các bản 2.1.1 → 2.1.8, publish thành 2.1. Backup bản trước: `indicators/hist/smc_market_structure_v2.0.pine`.
+
+- [x] **Lọc OB theo chặng swing**: checkbox mới, chặng L→H giữ OB discount, chặng H→L giữ OB premium, luxOB và OB đang hình thành luôn hiện. Xem [Lọc OB theo chặng swing](#lọc-ob-theo-chặng-swing-v21).
+- [x] **luxOB**: nhãn cho OB có nến gốc ngược chiều, kèm input màu chữ.
+- [x] **HLw/LHw**: uptrend HL1→HH1→HL2→HH2, nếu râu HL2 chưa xuống tới ngưỡng pullback (mặc định 50%) của chặng HL1–HH1 thì HL2 ghi là HLw. Downtrend tương tự cho LH2. Không xét cặp seed và cặp đầu tiên sau CHoCH. Có input ngưỡng và độ trong suốt nhãn.
+- [x] **Sửa lỗi**: tắt "Hiển Thị" FVG/OG/VI làm mất luôn OB (lỗi có từ v2.0). Imbalance giờ luôn được phát hiện, checkbox chỉ quyết định vẽ box và alert. Hệ quả: FVG không còn trùng OG dù OG đang tắt.
+- [x] **Quota box**: giới hạn số box mỗi loại FVG/OG/VI (mặc định 100, tối đa 130), midline FVG xoá theo box. Box OB không còn bị TradingView tự xoá.
+- [x] **Ẩn FVG/OG/VI đã lấp**: tuỳ chọn xoá box khi gap đã lấp hết.
+- [x] **Dashboard**: "CHƯA XÁC ĐỊNH" khi `trend = 0`, thêm chữ Premium/Discount ở dòng "Vị trí trong Swing".
+- [x] **Alert**: thêm Bullish/Bearish BoS. Alert CHoCH đổi sang `barstate.isconfirmed and st.event == ±2`, bỏ 4 biến trung gian.
+- [x] **Bỏ**: dashboard Tần Suất / Đã Lấp, nhóm input "Dashboard Imbalance", các bộ đếm OB chỉ dùng cho bảng này.
+- [x] **Rút gọn**: kiểm tra `max_ob_active` gộp vào `add_ob()`, xử lý OB từ 4 vòng lặp còn 3, khối đặt style OB gộp lại. File giảm từ 864 xuống khoảng 780 dòng.
 
 ### v2.0 (Đã Hoàn Thành — 2026-11-24)
 
