@@ -1,7 +1,8 @@
 //@version=6
 // ─── Wyckoff Effort vs Result — Phân tích định lượng mối quan hệ Nỗ lực (Volume) và Kết quả (Price Spread) ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-07-10
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.0
 // Mô tả: Phát hiện 4 trạng thái Wyckoff (Harmony, Effort-without-Result,
 //        Result-without-Effort, Low Interest) và 5 tín hiệu (Stopping Volume,

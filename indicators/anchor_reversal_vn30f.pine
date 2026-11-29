@@ -1,5 +1,8 @@
 //@version=6
 // ─── Anchor Reversal VN30F (1m) — Cảnh báo đảo chiều theo Nến Chủ BODY/ABS và Momentum ───
+// Tác giả: Đặng Dũng - Anthony
+// Ngày tạo: 2026-11-26
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.1
 // Đặc tả & quy trình: docs/anchor-reversal-vn30f.md
 // Chỉ cảnh báo đảo chiều. Entry/SL/TP chỉ tham khảo khi bật i_showTrade.

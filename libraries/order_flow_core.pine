@@ -1,7 +1,8 @@
 //@version=6
 // ─── Order Flow Core Library — Footprint Bucketing + Row Profile dùng chung ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-11-24
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.0
 // Mô tả: Tách các hàm pure dựng "row profile" (buy/sell volume theo hàng giá price_step) từ
 //        request.footprint() — trước đó bị lặp code y hệt giữa indicators/order_flow_bar.pine

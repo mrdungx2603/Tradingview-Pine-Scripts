@@ -1,7 +1,8 @@
 //@version=6
 // ─── SMC Market Structure Indicator + Multi-Timeframe — Phân tích cấu trúc thị trường theo SMC ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-06-18
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 2.2
 // Mô tả: Mở rộng từ bản base, bổ sung bảng Multi-Timeframe hiển thị trend của 3 khung
 //        thời gian khác nhau. Phát hiện cấu trúc xu hướng (HH/HL, LL/LH),

@@ -18,7 +18,9 @@
 //
 // Chỉ dùng footprint Tầng 1 — symbol/tài khoản không hỗ trợ tick data sẽ KHÔNG vẽ gì.
 //
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-11-21
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.18
 // Thay đổi v1.18: Đổi import smc_core sang /3, thêm import order_flow_core/1 — thay type
 //        BarRowVol/RowProfile và hàm f_bucket_bar_rows/f_push_bar_buffer/f_merge_into_profile/

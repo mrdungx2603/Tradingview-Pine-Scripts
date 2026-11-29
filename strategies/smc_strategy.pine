@@ -1,7 +1,8 @@
 //@version=6
 // ─── SMC Strategy — Chiến lược giao dịch dựa trên Smart Money Concepts ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-06-21
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 2.2
 // Mô tả: Strategy backtest dựa trên SMC Market Structure, Order Blocks,
 //        Premium/Discount, với 3 chế độ entry, SL/TP linh hoạt, trailing stop.

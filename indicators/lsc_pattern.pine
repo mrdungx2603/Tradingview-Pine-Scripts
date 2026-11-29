@@ -1,7 +1,8 @@
 //@version=6
 // ─── LSC Pattern Indicator — Phát hiện pattern 3 nến LSC Low/High ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-06-24
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.0
 // Mô tả: Phát hiện bộ 3 nến LSC:
 //   LSC Low  (▲): Nến 2 có Low thấp nhất, Nến 3 close > High nến 2 → tín hiệu tăng

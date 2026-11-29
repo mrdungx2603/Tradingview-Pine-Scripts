@@ -1,5 +1,8 @@
 //@version=6
 // ─── Order Flow Overlay (Phân Kỳ CVD, Delta Peak, RF, RSI) ───
+// Tác giả: Đặng Dũng - Anthony
+// Ngày tạo: 2026-11-15
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.0
 // Mô tả: Overlay lên nến chart. Đánh dấu phân kỳ CVD và RSI theo pivot, Delta Peak
 //        (Delta vượt ngưỡng độ lệch chuẩn), RF mạnh (±2 trên nến) và bảng số liệu.

@@ -1,7 +1,8 @@
 //@version=6
 // ─── Market Profile Core Library — TPO/POC/VA Engine + Day/Open Type + Patterns ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-11-15
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.2
 // Mô tả: Library chứa UDT SessionProfile (state thuần, không có object vẽ) và các pure
 //        function cho động cơ Market Profile/TPO: lưới TPO incremental, Point of Control,

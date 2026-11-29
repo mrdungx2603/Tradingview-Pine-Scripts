@@ -1,7 +1,8 @@
 //@version=6
 // ─── SMC MTF Dashboard — Xu hướng HH/HL và LL/LH trên 3 khung thời gian tự chọn ───
-// Tác giả: TV Pine
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-11-15
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.2
 // Mô tả: Hiển thị xu hướng cấu trúc SMC (HH/HL = tăng, LL/LH = giảm) của 3 khung thời gian.
 //        Logic cấu trúc giống smc_market_structure.pine v1.16b, chỉ dùng Pivot Seed.

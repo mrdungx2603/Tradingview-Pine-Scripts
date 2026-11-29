@@ -23,7 +23,9 @@
 // Chỉ dùng footprint Tầng 1 cho Volume Profile/Delta — symbol/tài khoản không hỗ trợ tick data
 // sẽ KHÔNG vẽ 2 phần này (siêu nến vẫn vẽ được vì chỉ cần OHLC, không cần footprint).
 //
+// Tác giả: Đặng Dũng - Anthony
 // Ngày tạo: 2026-11-24
+// Ngày cập nhật: 2026-11-29
 // Phiên bản: 1.6
 // Thay đổi v1.5: Đổi import smc_core sang /3, thêm import order_flow_core/1 — thay type
 //        BarRowVol/RowProfile và hàm f_bucket_bar_rows/f_push_bar_buffer/f_merge_into_profile/
