@@ -39,7 +39,6 @@
 
 | File | Lý Do |
 |---|---|
-| `indicators/temp/tmp.pine` | Code tham khảo bên thứ 3 (LuxAlgo "Imbalance Detector", license CC BY-NC-SA 4.0), nằm trong `temp/` — không phải sản phẩm của dự án. |
 | `indicators/hist/*.pine`, `strategies/hist/*.pine`, `libraries/hist/*.pine` | Bản backup phiên bản cũ theo quy tắc versioning — tài liệu con chỉ mô tả bản hiện hành (tham chiếu file mới nhất), không viết riêng cho từng bản backup. |
 
 ## Báo Cáo Backtest & Thống Kê

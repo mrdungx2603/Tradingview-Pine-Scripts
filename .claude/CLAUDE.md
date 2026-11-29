@@ -73,7 +73,7 @@ for i = 0 to 2
 ### Cấu Trúc File
 
 1. Mở đầu bằng `//@version=6` (dùng v5 nếu có lý do cụ thể)
-2. Chú thích mô tả script bằng tiếng Việt ở đầu file. **Bắt buộc** với mọi indicator, strategy, library (không áp dụng cho `hist/` và `temp/`), theo đúng thứ tự:
+2. Chú thích mô tả script bằng tiếng Việt ở đầu file. **Bắt buộc** với mọi indicator, strategy, library (không áp dụng cho `hist/` và code tham khảo bên thứ 3), theo đúng thứ tự:
    ```pinescript
    // ─── Tên Script — mô tả ngắn ───
    // Tác giả: Đặng Dũng - Anthony
@@ -221,7 +221,7 @@ Dự án có 1 tài liệu tổng (`docs/README.md`) liệt kê toàn bộ indic
 - **⚠️ BẮT BUỘC**: Mỗi khi **tạo mới**, **sửa**, hoặc **xoá** một indicator/strategy/library (file `.pine` trong `indicators/`, `strategies/`, `libraries/`), phải cập nhật trong cùng lần làm việc đó:
   1. Tài liệu con tương ứng trong `docs/<ten-script>.md` (tạo mới nếu chưa có, sửa nếu đã có, xoá nếu script bị xoá).
   2. Bảng trong `docs/README.md` (thêm/sửa/xoá dòng tương ứng, giữ đúng version hiện hành).
-- Không cần tài liệu hóa: file trong `indicators/hist/` hoặc `strategies/hist/` (bản backup version cũ), file tham khảo bên thứ 3 không phải sản phẩm của dự án (ví dụ nằm trong `indicators/temp/`).
+- Không cần tài liệu hóa: file trong `indicators/hist/` hoặc `strategies/hist/` (bản backup version cũ), file tham khảo bên thứ 3 không phải sản phẩm của dự án.
 - Độ chi tiết tài liệu con: ngắn gọn, đủ dùng (Tổng quan + bảng input + logic chính dạng bullet/pseudocode ngắn + output + giới hạn + changelog) — không cần sơ đồ ASCII phức tạp hay kịch bản giao dịch dài, trừ khi được yêu cầu cụ thể.
 
 ## Skills Có Sẵn
