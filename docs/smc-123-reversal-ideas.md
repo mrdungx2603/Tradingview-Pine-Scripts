@@ -30,8 +30,7 @@ chỉ cần viết thêm phần trendline và các bộ lọc.
      thay vì hủy setup.
 3. **Xác nhận điểm 3 bằng order flow**: delta cùng chiều (`order_flow_core`,
    `big_aggressor_flow`), vị trí so với VWAP.
-4. **Lọc khung lớn**: trend 5m/15m qua `request.security` + `f_run_smc` (lưu ý bug aliasing UDT ở
-   `smc_market_structure_mtf.pine`, xem [smc-core.md](smc-core.md) Changelog v1.3).
+4. **Lọc khung lớn**: trend 5m/15m qua `request.security` + `f_run_smc` (bản MTF đã bị xoá; nếu làm lại, xem bug aliasing UDT ở [smc-core.md](smc-core.md) Changelog v1.3).
 5. **Quản trị lệnh**: entry tại nến đóng điểm 3 (hoặc limit tại OB điểm 2). SL = điểm 2 ±
    `ATR × hệ số`. TP: 1R/2R, measured move (C ± |P1 − C|), hoặc thanh khoản đối diện. Trailing theo
    LH/HL mới do `smc_core` xác nhận.

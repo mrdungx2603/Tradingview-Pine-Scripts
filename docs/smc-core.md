@@ -5,7 +5,7 @@
 > **Pine Script**: v6
 > **Ngày tạo**: 2026-07-10 / **Cập nhật**: 2026-11-24
 > **Publish trên TradingView**: account `anthonydang`, title `smc_core`, version hiện tại **3** — mọi `import` trong dự án đều dùng `anthonydang/smc_core/3 as smc` (xem `.claude/CLAUDE.md` mục "Tài Khoản TradingView").
-> **Dùng trong**: [indicators/smc_market_structure.pine](../indicators/smc_market_structure.pine) (từ v2.0), [strategies/smc_strategy.pine](../strategies/smc_strategy.pine), [indicators/smc_market_structure_mtf.pine](../indicators/smc_market_structure_mtf.pine), [indicators/order_flow_bar.pine](../indicators/order_flow_bar.pine), [indicators/volume_profile_delta.pine](../indicators/volume_profile_delta.pine).
+> **Dùng trong**: [indicators/smc_market_structure.pine](../indicators/smc_market_structure.pine) (từ v2.0), [strategies/smc_strategy.pine](../strategies/smc_strategy.pine), [indicators/order_flow_bar.pine](../indicators/order_flow_bar.pine), [indicators/volume_profile_delta.pine](../indicators/volume_profile_delta.pine).
 
 ## Tổng Quan
 
@@ -68,7 +68,6 @@ Máy trạng thái 3 nhánh theo `trend`:
 
 - `indicators/smc_market_structure.pine` *(từ v2.0)* — dùng `SwingState` cho state machine chính, `OrderBlock` cho pool OB, `f_imbalance_detection`/`f_bull_filled`/`f_bear_filled`/`f_get_imb_text_size` cho FVG/OG/VI + dashboard. Đây là bản tham chiếu gốc mà `f_process_bar()` được refactor từ đó (xem [docs/smc-market-structure.md](smc-market-structure.md)).
 - `strategies/smc_strategy.pine` *(từ v2.2)* — dùng `SwingState` cho entry/exit signal (BoS/CHoCH) và tính Premium/Discount zone, `OrderBlock` cho pool OB, `f_imbalance_detection` cho FVG/OG/VI.
-- `indicators/smc_market_structure_mtf.pine` — dùng qua wrapper `f_run_smc()` chạy bên trong `request.security()` cho từng khung thời gian phụ (xem [docs/smc-market-structure.md](smc-market-structure.md#cách-hoạt-động-v20--state-machine-thật-trên-từng-tf)). ⚠️ Có bug aliasing UDT khi snapshot state cũ — xem Changelog v1.3 bên dưới.
 - `indicators/order_flow_bar.pine`, `indicators/volume_profile_delta.pine` — dùng `SwingState` để xác định biên leg Higher Low/Lower High gần nhất cho mode "Last HL" (xem [docs/order-flow-bar.md](order-flow-bar.md)). Reseed lại mỗi phiên mới (khác cách dùng ở các file trên).
 
 ## Giới Hạn & Lưu Ý

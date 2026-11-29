@@ -1,8 +1,8 @@
 # SMC Market Structure Indicator — Tài Liệu Hướng Dẫn
 
 > **Script**: [indicators/smc_market_structure.pine](../indicators/smc_market_structure.pine) (v2.1)
-> **Script MTF**: [indicators/smc_market_structure_mtf.pine](../indicators/smc_market_structure_mtf.pine) (v2.2)
-> **Library dùng chung**: [libraries/smc_core.pine](smc-core.md) (v1.3, `import anthonydang/smc_core/3 as smc`) — cả bản base và bản MTF đều import từ v3.
+> **Library dùng chung**: [libraries/smc_core.pine](smc-core.md) (v1.3, `import anthonydang/smc_core/3 as smc`).
+> **Lưu ý**: bản MTF (`smc_market_structure_mtf.pine`) đã bị xoá. Xu hướng đa khung thời gian dùng [smc_mtf_dashboard.pine](smc-mtf-dashboard.md).
 > **Ngày tạo**: 2026-06-18 / **Cập nhật**: 2026-11-29
 > **Pine Script**: v6
 > **Loại**: Indicator (overlay)
@@ -663,11 +663,11 @@ Alert FVG/OG/VI chỉ bắn khi checkbox "Hiển Thị" của loại đó đang 
 
 ---
 
-## Multi-Timeframe (MTF) Trend — Chỉ Có Trong Bản MTF
+## Multi-Timeframe (MTF) Trend — Đã Chuyển Sang SMC MTF Dashboard
 
-Bản **SMC Market Structure + MTF** (`smc_market_structure_mtf.pine`) bổ sung bảng hiển thị xu hướng của 3 khung thời gian khác nhau.
+Bản MTF cũ (`smc_market_structure_mtf.pine`) đã bị xoá. Xu hướng đa khung thời gian hiện xem ở [smc_mtf_dashboard.pine](smc-mtf-dashboard.md), dùng `request.security` lấy nến đã đóng của từng khung rồi chạy state machine riêng.
 
-### Cách Hoạt Động (v2.0 — State Machine Thật Trên Từng TF)
+### Cách Hoạt Động Của Bản MTF Cũ (v2.0 — Tham Khảo Lịch Sử)
 
 > ⚠️ **Thay đổi quan trọng ở v2.0**: bản trước dùng "trend score" xấp xỉ từ 3 pivot (logic sai, dễ cho kết quả không khớp cấu trúc thật). Từ v2.0, MTF chạy **đúng state machine SMC** (`smc.f_process_bar` từ library [smc_core](smc-core.md)) bên trong `request.security()` cho từng khung thời gian, dùng wrapper pattern để tạo execution context độc lập trên TF đích.
 
@@ -687,12 +687,12 @@ Bảng MTF hiển thị trend (BULL/BEAR/WAIT) thật từ `SwingState.trend` k�
 
 ### So Sánh 2 Phiên Bản
 
-| | Base (v2.1) | MTF (v2.2) |
+| | Base (v2.1) | Dashboard MTF |
 |---|---|---|
-| **File** | `indicators/smc_market_structure.pine` | `indicators/smc_market_structure_mtf.pine` |
-| **State machine** | Dùng `smc_core` trực tiếp trên chart TF (không qua `request.security()`) | Dùng `smc_core` qua `request.security()` wrapper cho mỗi TF phụ |
+| **File** | `indicators/smc_market_structure.pine` | `indicators/smc_mtf_dashboard.pine` |
+| **State machine** | Dùng `smc_core` trực tiếp trên chart TF (không qua `request.security()`) | State machine riêng (không dùng `smc_core`), chạy trên nến đã đóng của từng khung |
 | **Lọc OB theo chặng, HLw/LHw** | Có (v2.1) | Không |
-| **request.security()** | 0 | 0–3 (tuỳ số TF bật, `"None"` để tắt từng slot) |
+| **request.security()** | 0 | 3 (mỗi khung một lần) |
 | **Phù hợp** | Máy yếu, chart đơn giản | Phân tích đa khung thời gian |
 
 ---
